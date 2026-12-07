@@ -1,0 +1,70 @@
+# Publishes one Python package to PyPI with trusted publishing (OIDC, no token).
+# Tag py-langchain-deploy-v0.1.0 or py-llama-index-tools-deploy-v0.1.0, or run it by hand.
+# PyPI trusted publisher for each project: owner deploy-report, repo integrations,
+# workflow publish-pypi.yml, environment pypi.
+name: Publish to PyPI
+
+on:
+  push:
+    tags:
+      - "py-langchain-deploy-v*"
+      - "py-llama-index-tools-deploy-v*"
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish
+        required: true
+        type: choice
+        options:
+          - langchain-deploy
+          - llama-index-tools-deploy
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.pick.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            PKG="${{ inputs.package }}"
+          else
+            PKG="${GITHUB_REF_NAME#py-}"; PKG="${PKG%-v*}"
+          fi
+          case "$PKG" in langchain-deploy|llama-index-tools-deploy) ;; *) echo "unknown package $PKG"; exit 1;; esac
+          echo "package=$PKG" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test (offline)
+        working-directory: python/${{ steps.pick.outputs.package }}
+        run: |
+          pip install -e '.[test]'
+          pytest -m "not integration"
+      - name: Build
+        working-directory: python/${{ steps.pick.outputs.package }}
+        run: |
+          pip install build
+          python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: python/${{ steps.pick.outputs.package }}/dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

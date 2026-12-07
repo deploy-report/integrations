@@ -1,0 +1,36 @@
+# Publishes deploy-report-ai-sdk to npm with trusted publishing (OIDC, no token) and provenance.
+# npm trusted publishing is set up from the package's settings page, so the package must exist
+# first: the 0.1.0 release is published once by hand, then a trusted publisher is added on
+# npmjs.com (owner deploy-report, repo integrations, workflow publish-npm.yml, environment npm).
+# Later releases: tag js-deploy-report-ai-sdk-v0.1.1 (after bumping package.json).
+name: Publish to npm
+
+on:
+  push:
+    tags:
+      - "js-deploy-report-ai-sdk-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: js/deploy-report-ai-sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - run: npm install -g npm@latest
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm publish --provenance --access public
